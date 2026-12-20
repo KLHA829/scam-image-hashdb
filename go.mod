@@ -3,7 +3,7 @@ module github.com/KLHA829/scam-image-hashdb
 go 1.26.0
 
 require (
-	aead.dev/minisign v0.3.0
+	aead.dev/minisign v0.4.0
 	golang.org/x/image v0.45.0
 )
 
