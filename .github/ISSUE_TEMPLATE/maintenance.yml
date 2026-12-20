@@ -1,0 +1,14 @@
+name: Tooling and documentation
+description: Report a reproducible problem or propose an improvement.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CLI version and OS
+  - type: textarea
+    id: issue
+    attributes:
+      label: Expected and actual behavior
+      description: Only synthetic examples. Never paste private paths, messages, keys or original images.
+    validations:
+      required: true

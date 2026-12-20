@@ -1,0 +1,61 @@
+name: Validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+      - name: Source and dependency checks
+        run: |
+          bash scripts/check-tree.sh
+          test -z "$(gofmt -l cmd internal pkg)"
+          go mod tidy -diff
+          go mod verify
+          go vet ./...
+      - name: Offline contracts, golden vectors and integration
+        run: |
+          CGO_ENABLED=0 go test -cover ./...
+          CGO_ENABLED=0 go build -trimpath -o bin/hashdb-cli ./cmd/hashdb-cli
+          bin/hashdb-cli version
+      - name: Registry, append-only history and synthetic evaluation
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=()
+          if [[ -n $BASE ]] && git cat-file -e "$BASE:records" 2>/dev/null; then
+            mkdir "$RUNNER_TEMP/previous"
+            git archive "$BASE:records" | tar -x -C "$RUNNER_TEMP/previous"
+            args=(-previous "$RUNNER_TEMP/previous")
+          fi
+          bin/hashdb-cli validate "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          bin/hashdb-cli eval | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Race detector
+        if: matrix.runner == 'ubuntu-24.04'
+        run: go test -race ./...
+      - name: Portable CLI builds
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o bin/hashdb-cli.exe ./cmd/hashdb-cli
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o bin/hashdb-cli-mac ./cmd/hashdb-cli

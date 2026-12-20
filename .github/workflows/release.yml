@@ -1,0 +1,76 @@
+name: Publish signed fingerprint data
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [full, control, disable]
+        required: true
+      snapshot:
+        description: Increasing snapshot integer (full only)
+        required: false
+        type: string
+      revision:
+        description: Increasing control revision
+        required: true
+        type: string
+      floor:
+        description: Minimum supported snapshot (never lower it)
+        required: true
+        type: string
+      created:
+        description: Exact offline signing input, YYYY-MM-DDTHH:MM:SSZ
+        required: true
+        type: string
+      control_signature:
+        description: Base64 of detached revocations.json.minisig
+        required: true
+        type: string
+      manifest_signature:
+        description: Base64 of detached manifest.json.minisig (full only)
+        required: false
+        type: string
+
+permissions: {}
+concurrency:
+  group: publish-fingerprints
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && github.repository == 'KLHA829/scam-image-hashdb'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      MODE: ${{ inputs.mode }}
+      SNAPSHOT: ${{ inputs.snapshot }}
+      REVISION: ${{ inputs.revision }}
+      RELEASE_PUBKEY: ${{ vars.IMAGE_HASH_RELEASE_PUBKEY }}
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test and rebuild signed assets
+        env:
+          FLOOR: ${{ inputs.floor }}
+          CREATED: ${{ inputs.created }}
+          CONTROL_SIGNATURE: ${{ inputs.control_signature }}
+          MANIFEST_SIGNATURE: ${{ inputs.manifest_signature }}
+        run: |
+          go mod verify
+          go test ./...
+          go build -trimpath -o bin/hashdb-cli ./cmd/hashdb-cli
+          bash scripts/prepare-release.sh
+      - name: Check signed publication history and publish verified files only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/publish-release.sh

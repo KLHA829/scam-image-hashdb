@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reviewed image variant v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["campaign", "asset", "variant", "tier", "added", "image"],
+  "properties": {
+    "campaign": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$"},
+    "asset": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{1,47}$"},
+    "variant": {"enum": ["original", "wa_delivered", "wa_forwarded"]},
+    "tier": {"enum": ["curated", "feed", "allow"]},
+    "added": {"type": "string", "format": "date"},
+    "expires": {"type": "string", "format": "date"},
+    "image": {"$ref": "image.schema.json"}
+  },
+  "if": {"properties": {"tier": {"const": "allow"}}},
+  "then": {"not": {"required": ["expires"]}},
+  "else": {"required": ["expires"]}
+}
