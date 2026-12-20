@@ -90,21 +90,32 @@ func (s Source) document(ctx context.Context, name string) (Document, error) {
 	return d, err
 }
 
-// Inspect verifies a detached release without installing it.
-func (s Source) Inspect(ctx context.Context, key minisign.PublicKey, now time.Time) (Database, error) {
+func (s Source) metadata(ctx context.Context, key minisign.PublicKey, full bool) (verified, error) {
 	control, err := s.document(ctx, "revocations.json")
 	if err != nil {
-		return Database{}, err
+		return verified{}, err
 	}
-	manifest, err := s.document(ctx, "manifest.json")
+	state := State{Control: control}
+	if full {
+		manifest, err := s.document(ctx, "manifest.json")
+		if err != nil {
+			return verified{}, err
+		}
+		state.Manifest = &manifest
+	}
+	return state.authenticate(key)
+}
+
+// Inspect verifies a detached release without installing it.
+func (s Source) Inspect(ctx context.Context, key minisign.PublicKey, now time.Time) (Database, error) {
+	v, err := s.metadata(ctx, key, true)
 	if err != nil {
 		return Database{}, err
 	}
-	state := State{Control: control, Manifest: &manifest}
-	v, err := state.authenticate(key)
-	if err != nil {
-		return Database{}, err
-	}
+	return s.inspect(ctx, v, now)
+}
+
+func (s Source) inspect(ctx context.Context, v verified, now time.Time) (Database, error) {
 	if err := v.usable(now); err != nil {
 		return Database{}, err
 	}

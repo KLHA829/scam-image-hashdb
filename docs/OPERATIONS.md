@@ -45,7 +45,13 @@ detached signature files** to the publishing machine. For each, use
 Dispatch **Publish signed fingerprint data** with `mode=full`, the exact
 values used above and both signatures. It rebuilds from `main`, verifies
 signatures and data, then creates `db-vN` and refreshes the mutable
-`control-v1` alias. If the checkout or bytes have changed, stop and review;
+`control-v1` alias. Right before any write, `check-publication` verifies the
+highest numbered full and standalone control releases and checks that the
+alias agrees with the newest signed control. Only the first full release
+can start with empty history. Preserve **all** published tags and releases.
+Expired signatures are checked as version history, not used for matching.
+The workflow rejects reused versions, backwards timestamps, a lower floor,
+or missing withdrawals. If the checkout or bytes have changed, stop and review;
 never just re-sign an unexpected result. Never mark CLI releases as Latest:
 Latest is reserved for the full database.
 
@@ -93,8 +99,12 @@ Do not replace a failed verification with an unsigned JSON list.
    distribute the **versioned** control URL to operators directly and repair
    the alias from those exact signed assets. A mismatched pair fails closed;
    retry after the alias is consistent. Never silently skip a failed update.
-4. To recover publish a newer reviewed full snapshot and revision with all
-   withdrawals preserved. Do not roll versions back. Key compromise requires
+4. To recover publish a newer reviewed **full** snapshot and revision with all
+   withdrawals preserved and **`FLOOR` equal to the new `SNAPSHOT`**. A
+   control-only update cannot restore matching. After the recovery is
+   published, run the full `sync` command; until the replacement verifies and
+   installs, clients that received the shutdown stay disabled, even on a
+   failed download. Do not roll versions back. Key compromise requires
    a new trust root and manual migration, not trust in a notice signed only
    by the old key. If a sync process was killed, confirm no updater is alive
    before removing an abandoned `.sync-lock` directory. Restore corrupt

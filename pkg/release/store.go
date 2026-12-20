@@ -131,7 +131,13 @@ func (s Store) Sync(ctx context.Context, control Source, full *Source, now time.
 	if err := checkControl(old.control, v.control); err != nil {
 		return err
 	}
-	if v.control.Revision != old.control.Revision {
+	// A recovery is not an ordinary control update. Keep the signed shutdown
+	// in place until the replacement snapshot has been installed successfully.
+	recovering := old.control.Disabled && !v.control.Disabled
+	if recovering && (full == nil || v.control.Floor <= old.manifest.Snapshot) {
+		return ErrRecovery
+	}
+	if !recovering && v.control.Revision != old.control.Revision {
 		if err := s.save(state); err != nil {
 			return err
 		}
@@ -150,6 +156,9 @@ func (s Store) Sync(ctx context.Context, control Source, full *Source, now time.
 	}
 	if err := v.usable(now); err != nil {
 		return err
+	}
+	if recovering && v.manifest.Created < old.control.Issued {
+		return ErrRecovery
 	}
 	if v.manifest.Snapshot < old.manifest.Snapshot || v.manifest.Created < old.manifest.Created ||
 		v.manifest.Snapshot == old.manifest.Snapshot && v.manifest != old.manifest {

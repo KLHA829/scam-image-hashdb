@@ -63,7 +63,9 @@ working buffers. It contains no source URL or personal metadata. The small
 `state.json` pointer contains signed documents as base64. Its blob is named
 by the verified digest. A versioned, cumulative control list removes rows by
 SHA-256 independently of full releases. A raised snapshot floor or a global
-disable switch prevents export. Clearing the local store erases its rollback
+disable switch prevents export. Clearing a shutdown requires a full release
+whose floor is the new snapshot, not a control-only change. Clearing the
+local store erases its rollback
 history; protect and back it up like other operational state.
 
 `hashdb-cli export` writes one LF-terminated JSON line with `format`,

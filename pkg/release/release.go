@@ -30,6 +30,7 @@ var (
 	ErrStale    = errors.New("expired or future-dated release")
 	ErrRollback = errors.New("version rollback or conflicting revision")
 	ErrFloor    = errors.New("snapshot below required floor")
+	ErrRecovery = errors.New("recovery requires a full update with a floor above the disabled snapshot")
 )
 
 type Manifest struct {

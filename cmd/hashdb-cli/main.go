@@ -31,6 +31,7 @@ const usage = `hashdb-cli — local scam image fingerprints
   compile -snapshot N -at ...   build reproducible unsigned release assets
   control -revision N -at ...   build only the emergency revocation channel
   verify -key FILE -source DIR  verify a signed release before publication
+  check-publication -key FILE -source DIR -history DIR ...   guard a release transition
   sync -key FILE -store DIR -source DIR_OR_HTTPS_PREFIX
   match -key FILE -store DIR [FILE|-]   query the installed database offline
   export -key FILE -store DIR   verified binary stream for the local bot
@@ -74,7 +75,7 @@ func run(ctx context.Context, args []string, in io.Reader, out, diag io.Writer, 
 		return curate(f, args[1:], out, diag, now)
 	case "submit":
 		return submit(ctx, f, args[1:], out, diag, postIssue)
-	case "sync", "verify", "match", "export":
+	case "sync", "verify", "match", "export", "check-publication":
 		return consume(ctx, f, args[1:], in, out, now)
 	default:
 		return errors.New("unknown command; run hashdb-cli help")
@@ -108,13 +109,21 @@ func hashInput(args []string, in io.Reader) (fingerprint.Image, error) {
 
 func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, out io.Writer, now time.Time) error {
 	keyFile := f.String("key", "", "pinned minisign public key file (never supplied by the feed)")
-	var dir, source, control string
+	var dir, source, control, history string
+	var publication release.Publication
 	var controlOnly bool
-	if f.Name() != "verify" {
+	local := f.Name() != "verify" && f.Name() != "check-publication"
+	if local {
 		f.StringVar(&dir, "store", "", "private installation directory")
 	}
-	if f.Name() == "sync" || f.Name() == "verify" {
+	if f.Name() == "sync" || !local {
 		f.StringVar(&source, "source", "", "release directory or HTTPS prefix")
+	}
+	if f.Name() == "check-publication" {
+		f.StringVar(&history, "history", "", "downloaded signed publication history, empty directory only for bootstrap")
+		f.Uint64Var(&publication.Snapshot, "snapshot", 0, "expected snapshot tag (omit for control only)")
+		f.Uint64Var(&publication.Revision, "revision", 0, "expected control revision")
+		f.BoolVar(&publication.Disabled, "disable", false, "expect an emergency shutdown")
 	}
 	if f.Name() == "sync" {
 		f.StringVar(&control, "control", "", "separate revocation source; defaults to -source")
@@ -126,7 +135,7 @@ func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, 
 	if f.Name() != "match" && f.NArg() != 0 {
 		return errors.New("unexpected argument")
 	}
-	if *keyFile == "" || (dir == "" && f.Name() != "verify") {
+	if *keyFile == "" || (local && dir == "") {
 		return errors.New("a pinned key and local store are required")
 	}
 	key, err := minisign.PublicKeyFromFile(*keyFile)
@@ -136,6 +145,8 @@ func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, 
 	store := release.Store{Dir: dir, Key: key}
 	src := release.Source{Location: source}
 	switch f.Name() {
+	case "check-publication":
+		return publication.Check(ctx, key, src, history, now)
 	case "sync":
 		if control == "" {
 			control = source

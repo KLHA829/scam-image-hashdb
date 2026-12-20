@@ -131,6 +131,44 @@ func TestInstallAndRevoke(t *testing.T) {
 	}
 }
 
+func TestRecoveryRequiresSuccessfulReplacement(t *testing.T) {
+	f := newFeed(t)
+	f.control(t, 9, 6, false)
+	f.publish(t, 7)
+	f.update(t)
+	f.control(t, 10, 6, true)
+	f.update(t)
+	disabled := func() {
+		t.Helper()
+		if _, err := f.Load(now); !errors.Is(err, ErrDisabled) {
+			t.Fatal("lost shutdown", err)
+		}
+	}
+	f.control(t, 11, 7, false)
+	f.publish(t, 8)
+	for _, source := range []*Source{nil, &f.source} {
+		if err := f.Sync(t.Context(), f.source, source, now); !errors.Is(err, ErrRecovery) {
+			t.Fatal("accepted old floor", err)
+		}
+		disabled()
+	}
+	f.control(t, 11, 8, false)
+	if err := f.Sync(t.Context(), f.source, nil, now); !errors.Is(err, ErrRecovery) {
+		t.Fatal("recovered from control alone", err)
+	}
+	disabled()
+	f.write(t, "hashdb-v8.bin.gz", []byte("interrupted"))
+	if err := f.Sync(t.Context(), f.source, &f.source, now); err == nil {
+		t.Fatal("installed broken recovery")
+	}
+	disabled()
+	f.publish(t, 8)
+	f.update(t)
+	if db, err := f.Load(now); err != nil || db.Manifest.Snapshot != 8 || db.Revision != 11 {
+		t.Fatal("valid recovery did not take effect", err)
+	}
+}
+
 func TestRejectUntrustedUpdates(t *testing.T) {
 	for _, name := range []string{"manifest.json", "manifest.json.minisig", "hashdb-v3.bin.gz", "revocations.json", "revocations.json.minisig"} {
 		t.Run(name, func(t *testing.T) {

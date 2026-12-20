@@ -48,6 +48,7 @@ jobs:
       MODE: ${{ inputs.mode }}
       SNAPSHOT: ${{ inputs.snapshot }}
       REVISION: ${{ inputs.revision }}
+      RELEASE_PUBKEY: ${{ vars.IMAGE_HASH_RELEASE_PUBKEY }}
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,13 +64,13 @@ jobs:
           CREATED: ${{ inputs.created }}
           CONTROL_SIGNATURE: ${{ inputs.control_signature }}
           MANIFEST_SIGNATURE: ${{ inputs.manifest_signature }}
-          RELEASE_PUBKEY: ${{ vars.IMAGE_HASH_RELEASE_PUBKEY }}
         run: |
           go mod verify
           go test ./...
           go build -trimpath -o bin/hashdb-cli ./cmd/hashdb-cli
           bash scripts/prepare-release.sh
-      - name: Publish verified files only
+      - name: Check signed publication history and publish verified files only
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: bash scripts/publish-release.sh
