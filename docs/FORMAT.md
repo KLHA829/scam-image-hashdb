@@ -22,7 +22,8 @@ one encoded variant. `asset` groups variants and `campaign` groups assets.
 IDs match `^[a-z][a-z0-9_-]{1,47}$`. Source and campaign arrays are sorted
 by ID. Dates are UTC `YYYY-MM-DD`. Expiry is exclusive, at most 365 days
 after review for curated entries and 180 for feeds. Suppression entries
-require explicit withdrawal. Historical rows stay in Git. Revocations take
+require explicit withdrawal. Historical rows stay in Git. The 250,000-row
+source limit includes expired and withdrawn records. Revocations take
 precedence over expiry. Commit one irreversible `scope,target,reason,date`
 tuple per line in `records/tombstones.jsonl`.
 
@@ -65,8 +66,8 @@ by the verified digest. A versioned, cumulative control list removes rows by
 SHA-256 independently of full releases. A raised snapshot floor or a global
 disable switch prevents export. Clearing a shutdown requires a full release
 whose floor is the new snapshot, not a control-only change. Clearing the
-local store erases its rollback
-history; protect and back it up like other operational state.
+local store erases its rollback history; protect and back it up like other
+operational state.
 
 `hashdb-cli export` writes one LF-terminated JSON line with `format`,
 `fingerprint`, `snapshot`, `revision`, `count`, `valid_until`, then exactly

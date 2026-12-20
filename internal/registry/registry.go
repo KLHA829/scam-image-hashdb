@@ -69,6 +69,7 @@ type Snapshot struct {
 }
 
 var (
+	errRecordLimit = errors.New("source record limit exceeded")
 	id             = regexp.MustCompile(`^[a-z][a-z0-9_-]{1,47}$`)
 	shard          = regexp.MustCompile(`^(scam|allow)/([0-9a-f]{2})\.jsonl$`)
 	scamCategories = []string{
@@ -147,7 +148,7 @@ func Read(root fs.FS) (Catalog, error) {
 			}
 			last = sum
 			if len(c.Records) >= pack.MaxRows {
-				return errors.New("source record limit exceeded")
+				return errRecordLimit
 			}
 			c.Records = append(c.Records, r)
 			return nil
@@ -258,6 +259,9 @@ func (t Tombstone) Validate() error {
 func (c Catalog) Build(now time.Time) (Snapshot, error) {
 	asOf := now.UTC().Format(time.DateOnly)
 	var out Snapshot
+	if len(c.Records) > pack.MaxRows {
+		return out, errRecordLimit
+	}
 	indices, err := c.validateMetadata(asOf)
 	if err != nil {
 		return out, err
@@ -360,6 +364,9 @@ func (c Catalog) CheckHistory(previous Catalog) error {
 		if !ok || n.Asset != r.Asset || n.Campaign != r.Campaign || n.Image != r.Image || n.Variant != r.Variant ||
 			(n.Tier == "allow") != (r.Tier == "allow") || n.Added < r.Added {
 			return errors.New("historical image removed or rewritten; append a tombstone instead")
+		}
+		if (n.Expires > r.Expires || r.Tier == "feed" && n.Tier == "curated") && n.Added == r.Added {
+			return errors.New("expiry extension or promotion requires a later review date")
 		}
 	}
 	return nil

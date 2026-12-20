@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KLHA829/scam-image-hashdb/pkg/fingerprint"
+	"github.com/KLHA829/scam-image-hashdb/pkg/pack"
 )
 
 var today = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
@@ -111,5 +112,61 @@ func TestCollisionAndRevocations(t *testing.T) {
 		if err := fixture().CheckHistory(c); err == nil {
 			t.Fatal("revocation removed")
 		}
+	}
+}
+
+func TestProposalUsesSourceLimitBeforeFiltering(t *testing.T) {
+	c := fixture()
+	c.Records = make([]Record, pack.MaxRows+1)
+	if _, err := c.Build(today); err != errRecordLimit {
+		t.Fatalf("proposal did not respect source capacity: %v", err)
+	}
+}
+
+func TestRenewalAndPromotionRequireNewReview(t *testing.T) {
+	old := fixture()
+	old.Records[0].Tier = "feed"
+	old.Records[0].Expires = "2027-01-01"
+	for _, tc := range []struct {
+		tier, expires string
+		needsReview   bool
+	}{
+		{"feed", "2027-01-01", false},
+		{"feed", "2026-12-31", false},
+		{"feed", "2027-01-02", true},
+		{"curated", "2027-01-01", true},
+		{"curated", "2027-12-15", true},
+	} {
+		next := fixture()
+		next.Records[0].Tier, next.Records[0].Expires = tc.tier, tc.expires
+		if err := next.CheckHistory(old); (err != nil) != tc.needsReview {
+			t.Errorf("%+v: %v", tc, err)
+		}
+		next.Records[0].Added = "2026-12-16"
+		if err := next.CheckHistory(old); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := next.Build(today); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWithdrawalScopeAcrossEncodings(t *testing.T) {
+	c := fixture()
+	first := c.Records[0]
+	another := first
+	another.Image.SHA256[0]++
+	another.Variant = "wa_delivered"
+	c.Records = append(c.Records, another)
+	c.Tombstones = []Tombstone{{"sha256", first.Image.SHA256.String(), "withdrawn", "2026-12-19"}}
+	s, err := c.Build(today)
+	if err != nil || len(s.Revoked) != 1 || pack.Match(s.Rows, first.Image, today).Status != "high" {
+		t.Fatal("withdrawal of one encoding should not remove the other", err)
+	}
+	c.Tombstones[0].Scope, c.Tombstones[0].Target = "asset", first.Asset
+	s, err = c.Build(today)
+	if err != nil || len(s.Revoked) != 2 || pack.Match(s.Rows, first.Image, today).Status != "no_match" {
+		t.Fatal("asset withdrawal must cover both encodings", err)
 	}
 }

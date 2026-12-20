@@ -19,6 +19,9 @@
   operator-triggered GitHub submission, and manual/cron snapshot updates are
   distinct network operations. The normal bot's own WhatsApp storage and chat
   retention settings are not altered by this CLI.
-- A withdrawal prevents future matching after successful refresh. It does
-  **not** erase public history, archives, mirrors or already downloaded data.
+- After a successful refresh, withdrawal removes the specified **records**.
+  Withdrawing one SHA-256 covers only one encoding: another version can still
+  match via PDQ. Request withdrawal of the asset for all its variants, or of
+  the campaign for all its assets. Similar images outside that scope can still
+  match. Withdrawal does **not** erase history, mirrors or downloaded copies.
   For an accidental disclosure use the private process in [SECURITY.md](SECURITY.md).

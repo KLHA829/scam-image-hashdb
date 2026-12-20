@@ -5,8 +5,8 @@ body:
   - type: input
     id: target
     attributes:
-      label: Published campaign ID or record SHA-256
-      description: No chat details or image attachments.
+      label: Published asset ID, campaign ID or record SHA-256
+      description: Use the asset ID for all variants. A single SHA-256 covers only one encoding. No chat details or image attachments.
     validations:
       required: true
   - type: dropdown

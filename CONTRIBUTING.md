@@ -78,14 +78,18 @@ bin/hashdb-cli revoke -scope asset -target art_01 -reason false_positive
 ```
 
 Review the emitted JSON and append it to `records/tombstones.jsonl` in a PR.
-Other scopes: `sha256`, `campaign`. Reasons: `false_positive`, `legal`,
+`asset` covers every registered variant of a creative. Use `campaign` for
+all its assets. Use `sha256` only for one specific encoding: another variant
+can still produce a PDQ match for that same input. Other visually similar
+assets may also match. Reasons: `false_positive`, `legal`,
 `superseded`, `withdrawn`. These are permanent; check the scope first.
 Every affected digest joins the signed cumulative revocation set. Review
 similar variants and add independently verified benign suppression examples
 when appropriate. Do not relabel an identical digest in place.
 
 Weekly CI reports active, expired, revoked and near-duplicate counts. Expiration
-is enforced independently of the schedule. Renew only with new evidence and a
-reviewed date change. Revisit rights, operators and the signing procedure at
+is enforced independently of the schedule. Extending expiry or promoting
+`feed` to `curated` requires new evidence and a strictly later `added` date
+(the UTC day of review). Revisit rights, operators and the signing procedure at
 least quarterly. Preserve the review trail in Git, not unverified `approved_by`
 strings. If private data is disclosed, follow [SECURITY.md](SECURITY.md) instead.
