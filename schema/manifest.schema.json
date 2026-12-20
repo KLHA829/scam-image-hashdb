@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Signed snapshot manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "format", "fingerprint", "snapshot", "created", "count", "sha256"],
+  "properties": {
+    "schema": {"const": 1},
+    "format": {"const": "SIHDB001"},
+    "fingerprint": {"const": "sha256+pdq256-v1/canonical-v1"},
+    "snapshot": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "created": {"type": "integer", "minimum": 1, "maximum": 253402300799},
+    "count": {"type": "integer", "minimum": 1, "maximum": 250000},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "not": {"pattern": "^0{64}$"}}
+  }
+}

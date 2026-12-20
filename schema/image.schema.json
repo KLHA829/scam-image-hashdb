@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Image fingerprint v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sha256", "pdq", "quality", "width", "height"],
+  "properties": {
+    "version": {"const": "sha256+pdq256-v1/canonical-v1"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$", "not": {"pattern": "^0{64}$"}},
+    "pdq": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "quality": {"type": "integer", "minimum": 50, "maximum": 100},
+    "width": {"type": "integer", "minimum": 160, "maximum": 4096},
+    "height": {"type": "integer", "minimum": 160, "maximum": 4096}
+  }
+}

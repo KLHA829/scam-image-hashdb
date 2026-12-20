@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Signed cumulative revocations v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "revision", "issued", "snapshot_floor", "disable_image_matching", "revoked_sha256"],
+  "properties": {
+    "schema": {"const": 1},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "issued": {"type": "integer", "minimum": 1, "maximum": 253402300799},
+    "snapshot_floor": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "disable_image_matching": {"type": "boolean"},
+    "revoked_sha256": {
+      "type": "array", "uniqueItems": true, "maxItems": 250000,
+      "items": {"type": "string", "pattern": "^[a-f0-9]{64}$", "not": {"pattern": "^0{64}$"}}
+    }
+  }
+}

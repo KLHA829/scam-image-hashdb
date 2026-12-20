@@ -18,6 +18,7 @@
 *.gif
 *.svg
 *.zip
+*.candidate.json
 *.pdf
 .env*
 .DS_Store

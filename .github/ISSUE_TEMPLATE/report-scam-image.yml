@@ -1,0 +1,30 @@
+name: Report a public campaign / 公開詐騙活動線索
+description: Public advisory links only; no uploads or private chat content.
+title: "[Evidence] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Never attach images, message exports, personal details, QR contents or live scam links.
+        公開討論區：切勿上傳原圖、私人截圖、個人資料、二維碼內容或詐騙連結。
+        A verified campaign is not proof that every image in its advisory is a scam.
+  - type: input
+    id: evidence
+    attributes:
+      label: Public first-party advisory URL / 官方公告連結
+      description: Use an HTTPS link without tracking parameters.
+    validations:
+      required: true
+  - type: input
+    id: rights
+    attributes:
+      label: Permission or reuse terms URL / 授權依據
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Public report / 公開回報
+      options:
+        - label: I have not included personal information or any original image.
+          required: true

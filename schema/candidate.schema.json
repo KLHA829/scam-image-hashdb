@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Untrusted manual report v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["label", "image"],
+  "properties": {
+    "label": {"enum": ["reported_scam", "benign"]},
+    "image": {"$ref": "image.schema.json"}
+  }
+}

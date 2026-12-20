@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -92,7 +93,11 @@ func Read(root fs.FS) (Catalog, error) {
 		if err != nil {
 			return c, err
 		}
-		if err := strictjson.Decode(bytes.TrimSuffix(data, []byte("\n")), item.dst); err != nil {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, data); err != nil {
+			return c, fmt.Errorf("%s: %w", item.name, err)
+		}
+		if err := strictjson.Decode(compact.Bytes(), item.dst); err != nil {
 			return c, fmt.Errorf("%s: %w", item.name, err)
 		}
 	}
