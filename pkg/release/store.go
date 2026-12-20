@@ -83,6 +83,29 @@ func (s Store) Load(now time.Time) (Database, error) {
 	return v.decode(data)
 }
 
+// Match rejects a result if a sync replaced the signed state while the
+// snapshot was being decoded or searched. Row expiry changes at UTC midnight.
+func (s Store) Match(img fingerprint.Image, clock func() time.Time) (pack.Result, error) {
+	db, err := s.Load(clock())
+	if err != nil {
+		return pack.Result{}, err
+	}
+	at := clock()
+	result := pack.Match(db.Rows, img, at)
+	_, current, err := s.read()
+	if err != nil {
+		return pack.Result{}, err
+	}
+	now := clock()
+	if err := current.usable(now); err != nil {
+		return pack.Result{}, err
+	}
+	if current.manifest != db.Manifest || current.control.Revision != db.Revision || pack.Day(now) != pack.Day(at) {
+		return pack.Result{}, errors.New("snapshot or date changed during matching; retry")
+	}
+	return result, nil
+}
+
 func checkControl(old, next Control) error {
 	if next.Revision < old.Revision || next.Issued < old.Issued || next.Floor < old.Floor ||
 		next.Revision == old.Revision && (next.Issued != old.Issued || next.Floor != old.Floor ||

@@ -42,13 +42,13 @@ Run hashdb-cli COMMAND -h for options.`
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, time.Now().UTC()); err != nil && !errors.Is(err, flag.ErrHelp) {
+	if err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, time.Now); err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "hashdb-cli:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, in io.Reader, out, diag io.Writer, now time.Time) error {
+func run(ctx context.Context, args []string, in io.Reader, out, diag io.Writer, clock func() time.Time) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		_, err := fmt.Fprintln(out, usage)
 		return err
@@ -72,11 +72,11 @@ func run(ctx context.Context, args []string, in io.Reader, out, diag io.Writer, 
 		}
 		return json.NewEncoder(out).Encode(img)
 	case "validate", "compile", "revoke", "control", "propose", "eval":
-		return curate(f, args[1:], out, diag, now)
+		return curate(f, args[1:], out, diag, clock().UTC())
 	case "submit":
 		return submit(ctx, f, args[1:], out, diag, postIssue)
 	case "sync", "verify", "match", "export", "check-publication":
-		return consume(ctx, f, args[1:], in, out, now)
+		return consume(ctx, f, args[1:], in, out, clock)
 	default:
 		return errors.New("unknown command; run hashdb-cli help")
 	}
@@ -107,7 +107,7 @@ func hashInput(args []string, in io.Reader) (fingerprint.Image, error) {
 	}
 }
 
-func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, out io.Writer, now time.Time) error {
+func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, out io.Writer, clock func() time.Time) error {
 	keyFile := f.String("key", "", "pinned minisign public key file (never supplied by the feed)")
 	var dir, source, control, history string
 	var publication release.Publication
@@ -138,6 +138,15 @@ func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, 
 	if *keyFile == "" || (local && dir == "") {
 		return errors.New("a pinned key and local store are required")
 	}
+	var img fingerprint.Image
+	if f.Name() == "match" {
+		// Input may block on stdin. Don't pin the key, store or time before it arrives.
+		var err error
+		img, err = hashInput(f.Args(), in)
+		if err != nil {
+			return err
+		}
+	}
 	key, err := minisign.PublicKeyFromFile(*keyFile)
 	if err != nil {
 		return errors.New("cannot load pinned minisign public key")
@@ -146,7 +155,7 @@ func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, 
 	src := release.Source{Location: source}
 	switch f.Name() {
 	case "check-publication":
-		return publication.Check(ctx, key, src, history, now)
+		return publication.Check(ctx, key, src, history, clock())
 	case "sync":
 		if control == "" {
 			control = source
@@ -155,24 +164,23 @@ func consume(ctx context.Context, f *flag.FlagSet, args []string, in io.Reader, 
 		if controlOnly {
 			full = nil
 		}
-		return store.Sync(ctx, release.Source{Location: control}, full, now)
+		return store.Sync(ctx, release.Source{Location: control}, full, clock())
 	case "verify":
-		db, err := src.Inspect(ctx, key, now)
+		db, err := src.Inspect(ctx, key, clock())
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(out).Encode(db.Manifest)
-	}
-	db, err := store.Load(now)
-	if err != nil {
-		return err
-	}
-	if f.Name() == "match" {
-		img, err := hashInput(f.Args(), in)
+	case "match":
+		result, err := store.Match(img, clock)
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(out).Encode(pack.Match(db.Rows, img, now))
+		return json.NewEncoder(out).Encode(result)
+	}
+	db, err := store.Load(clock())
+	if err != nil {
+		return err
 	}
 	w := bufio.NewWriter(out)
 	if err := json.NewEncoder(w).Encode(map[string]any{

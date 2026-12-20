@@ -169,6 +169,37 @@ func TestRecoveryRequiresSuccessfulReplacement(t *testing.T) {
 	}
 }
 
+func TestMatchRechecksStateAndExpiry(t *testing.T) {
+	f := newFeed(t)
+	f.control(t, 1, 1, false)
+	f.publish(t, 1)
+	f.update(t)
+	for _, change := range []string{"expired", "midnight", "revoked"} {
+		t.Run(change, func(t *testing.T) {
+			calls := 0
+			result, err := f.Match(f.one.Image, func() time.Time {
+				calls++
+				if calls == 2 && change == "revoked" {
+					f.control(t, 2, 1, false, f.one.Image.SHA256)
+					f.update(t)
+				}
+				if calls == 3 {
+					switch change {
+					case "expired":
+						return now.Add(Lifetime)
+					case "midnight":
+						return now.Add(12 * time.Hour)
+					}
+				}
+				return now
+			})
+			if err == nil || result.Status != "" || change == "expired" && !errors.Is(err, ErrStale) {
+				t.Fatalf("matched stale state: %+v, %v", result, err)
+			}
+		})
+	}
+}
+
 func TestRejectUntrustedUpdates(t *testing.T) {
 	for _, name := range []string{"manifest.json", "manifest.json.minisig", "hashdb-v3.bin.gz", "revocations.json", "revocations.json.minisig"} {
 		t.Run(name, func(t *testing.T) {

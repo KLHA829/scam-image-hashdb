@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"image"
 	"image/png"
@@ -19,9 +20,16 @@ import (
 	"github.com/KLHA829/scam-image-hashdb/internal/registry"
 	"github.com/KLHA829/scam-image-hashdb/pkg/fingerprint"
 	"github.com/KLHA829/scam-image-hashdb/pkg/pack"
+	"github.com/KLHA829/scam-image-hashdb/pkg/release"
 )
 
 var testTime = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+func testClock() time.Time { return testTime }
+
+type onRead func([]byte) (int, error)
+
+func (r onRead) Read(buf []byte) (int, error) { return r(buf) }
 
 func write(t *testing.T, filename string, data []byte) {
 	t.Helper()
@@ -36,7 +44,7 @@ func write(t *testing.T, filename string, data []byte) {
 func command(t *testing.T, in []byte, args ...string) []byte {
 	t.Helper()
 	var out, diag bytes.Buffer
-	if err := run(t.Context(), args, bytes.NewReader(in), &out, &diag, testTime); err != nil {
+	if err := run(t.Context(), args, bytes.NewReader(in), &out, &diag, testClock); err != nil {
 		t.Fatalf("%s: %v %s", args[0], err, diag.String())
 	}
 	return out.Bytes()
@@ -110,11 +118,34 @@ func TestFromZeroToRevoked(t *testing.T) {
 	ctrl := filepath.Join(base, "control")
 	command(t, nil, "control", "-records", rec, "-revision", "2", "-at", testTime.Format(time.RFC3339), "-out", ctrl)
 	sign(filepath.Join(ctrl, "revocations.json"))
-	command(t, nil, "sync", "-source", ctrl, "-control-only", "-key", key, "-store", store)
+	pending := func(onInput func(), want error) {
+		t.Helper()
+		reader := bytes.NewReader(img.Bytes())
+		var out bytes.Buffer
+		in := onRead(func(p []byte) (int, error) {
+			if reader.Len() == img.Len() {
+				onInput()
+			}
+			return reader.Read(p)
+		})
+		err := run(t.Context(), []string{"match", "-key", key, "-store", store}, in, &out, io.Discard, testClock)
+		if !errors.Is(err, want) || want != nil && out.Len() != 0 || want == nil && !bytes.Contains(out.Bytes(), []byte("no_match")) {
+			t.Fatalf("stale result after waiting on input: %s, %v", out.String(), err)
+		}
+	}
+	pending(func() {
+		command(t, nil, "sync", "-source", ctrl, "-control-only", "-key", key, "-store", store)
+	}, nil)
 	got = command(t, img.Bytes(), "match", "-key", key, "-store", store)
 	if !bytes.Contains(got, []byte("no_match")) {
 		t.Fatal("revoked record still matched")
 	}
+	off := filepath.Join(base, "off")
+	command(t, nil, "control", "-records", rec, "-revision", "3", "-disable", "-at", testTime.Format(time.RFC3339), "-out", off)
+	sign(filepath.Join(off, "revocations.json"))
+	pending(func() {
+		command(t, nil, "sync", "-source", off, "-control-only", "-key", key, "-store", store)
+	}, release.ErrDisabled)
 }
 
 func TestSubmissionIsExplicitAndMinimal(t *testing.T) {
@@ -166,7 +197,7 @@ func TestSubmissionIsExplicitAndMinimal(t *testing.T) {
 
 func TestInvalidInputs(t *testing.T) {
 	for _, args := range [][]string{{"bogus"}, {"hash", "one", "two"}, {"hash", "private-name.png"}, {"hash", "-"}, {"sync"}, {"match", "-key", "missing"}, {"version", "extra"}} {
-		err := run(t.Context(), args, strings.NewReader("not a picture"), io.Discard, io.Discard, testTime)
+		err := run(t.Context(), args, strings.NewReader("not a picture"), io.Discard, io.Discard, testClock)
 		if err == nil || strings.Contains(err.Error(), "private-name") {
 			t.Fatal(args, err)
 		}
